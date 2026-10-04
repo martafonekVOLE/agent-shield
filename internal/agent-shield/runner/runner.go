@@ -8,6 +8,13 @@ import (
 	"syscall"
 )
 
+const (
+	proxySchemePrefix   = "http://"
+	noProxyValue        = "localhost,127.0.0.1,::1"
+	agentShieldEnvVar   = "AGENT_SHIELD"
+	agentShieldEnvValue = "1"
+)
+
 var proxyEnvNames = map[string]bool{
 	"HTTP_PROXY":  true,
 	"HTTPS_PROXY": true,
@@ -62,15 +69,15 @@ func buildEnv(base []string, proxyAddr string) []string {
 		env = append(env, kv)
 	}
 
-	proxyURL := "http://" + proxyAddr
+	proxyURL := proxySchemePrefix + proxyAddr
 	env = append(env,
 		"HTTP_PROXY="+proxyURL,
 		"HTTPS_PROXY="+proxyURL,
 		"http_proxy="+proxyURL,
 		"https_proxy="+proxyURL,
-		"NO_PROXY=localhost,127.0.0.1,::1",
-		"no_proxy=localhost,127.0.0.1,::1",
-		"AGENT_SHIELD=1",
+		"NO_PROXY="+noProxyValue,
+		"no_proxy="+noProxyValue,
+		agentShieldEnvVar+"="+agentShieldEnvValue,
 	)
 	return env
 }
