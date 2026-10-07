@@ -1,7 +1,7 @@
 package agents
 
 import (
-	"agent-shield/internal/agent-shield/resolver"
+	"agent-shield/internal/agent-shield/policy"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -62,8 +62,8 @@ func (Claude) Install(binPath string) error {
 	})
 }
 
-func (Claude) Encode(decision resolver.Decision) ([]byte, error) {
-	if decision.Action != resolver.Block {
+func (Claude) Encode(decision policy.Decision) ([]byte, error) {
+	if decision.Action != policy.Block {
 		return nil, nil
 	}
 	var out claudeOutput

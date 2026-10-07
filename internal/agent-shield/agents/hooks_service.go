@@ -1,11 +1,13 @@
 package agents
 
 import (
-	"agent-shield/internal/agent-shield/resolver"
+	"agent-shield/internal/agent-shield/policy"
+	thirdparty "agent-shield/internal/agent-shield/third-party"
 	"errors"
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 )
 
 const (
@@ -35,11 +37,11 @@ func HandlePreToolUseHook(agent Agent, r io.Reader, w io.Writer) error {
 		return fmt.Errorf("%w: %w", ErrHookParsing, err)
 	}
 
-	decision := resolver.Decision{Action: resolver.Allow}
+	decision := policy.Decision{Action: policy.Allow}
 	if call.URL != "" {
 		target, err := url.Parse(call.URL)
 		if err == nil && target.Hostname() != "" {
-			decision = resolver.NewDecider().Decide(resolver.Target{Host: target.Hostname(), URL: call.URL})
+			decision = decide(policy.Target{Host: target.Hostname(), URL: call.URL})
 		}
 	}
 
@@ -53,4 +55,22 @@ func HandlePreToolUseHook(agent Agent, r io.Reader, w io.Writer) error {
 
 	_, err = w.Write(out)
 	return err
+}
+
+func decide(t policy.Target) policy.Decision {
+	sockPath := os.Getenv(EnvSocketPath)
+	if sockPath == "" {
+		return policy.Decision{Action: policy.Allow}
+	}
+
+	if d, ok := DecideViaSocket(sockPath, t); ok {
+		return d
+	}
+
+	provider, err := thirdparty.FromEnv()
+	if err != nil {
+		return policy.Decision{Action: policy.Allow}
+	}
+
+	return policy.NewDecisionMaker(provider).Decide(t)
 }

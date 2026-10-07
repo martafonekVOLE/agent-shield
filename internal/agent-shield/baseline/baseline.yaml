@@ -1,0 +1,6 @@
+allowlist:
+    - '*.anthropic.com'
+    - '*.claude.ai'
+    - claude.ai
+blocklist:
+    - mpech.net

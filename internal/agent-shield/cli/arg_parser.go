@@ -2,7 +2,7 @@ package cli
 
 import (
 	"agent-shield/internal/agent-shield/agents"
-	"agent-shield/internal/agent-shield/server"
+	"agent-shield/internal/agent-shield/baseline"
 	"errors"
 	"os"
 )
@@ -14,13 +14,19 @@ var (
 	ErrUnknownArgument      = errors.New("unknown argument")
 	ErrUnknownInstallTarget = errors.New("unknown install target")
 	ErrInvalidInstallUsage  = errors.New("invalid install usage, usage: agent-shield install --claude|--codex [--claude --codex ...]")
+	ErrMissingDomain        = errors.New("usage: agent-shield allow|block <domain>[,<domain>...]")
+	ErrRebuildFailed        = errors.New("rebuilding agent-shield failed")
 )
 
 const (
 	CmdRun            = "run"
 	CmdLog            = "log"
 	CmdInstall        = "install"
-	CmdCheck          = "check"
+	CmdAllow          = "allow"
+	CmdBlock          = "block"
+	CmdUnallow        = "unallow"
+	CmdUnblock        = "unblock"
+	CmdRebuild        = "rebuild"
 	installFlagClaude = "--claude"
 	installFlagCodex  = "--codex"
 )
@@ -43,11 +49,21 @@ func ArgParse(args []string) Command {
 
 	switch cmd {
 	case CmdRun:
-		return func() error { return server.Run(cmdArgs) }
+		return func() error { return startServer(cmdArgs) }
 	case CmdLog:
 		return func() error { return ErrNotImplemented }
 	case CmdInstall:
-		return func() error { return runInstallation(cmdArgs) }
+		return func() error { return installShield(cmdArgs) }
+	case CmdAllow:
+		return func() error { return editBaseline(baseline.AddAllow, cmdArgs) }
+	case CmdBlock:
+		return func() error { return editBaseline(baseline.AddBlock, cmdArgs) }
+	case CmdUnallow:
+		return func() error { return editBaseline(baseline.RemoveAllow, cmdArgs) }
+	case CmdUnblock:
+		return func() error { return editBaseline(baseline.RemoveBlock, cmdArgs) }
+	case CmdRebuild:
+		return func() error { return rebuildShield() }
 	case agents.SubcommandClaudeHook:
 		return func() error { return agents.HandlePreToolUseHook(agents.Claude{}, os.Stdin, os.Stdout) }
 	case agents.SubcommandCodexHook:
@@ -61,21 +77,4 @@ func ArgParse(args []string) Command {
 			return ErrUnknownArgument
 		}
 	}
-}
-
-func runInstallation(args []string) error {
-	if len(args) == 0 {
-		return ErrInvalidInstallUsage
-	}
-
-	var targets []agents.Agent
-	for _, a := range args {
-		t, ok := installTargets[a]
-		if !ok {
-			return ErrUnknownInstallTarget
-		}
-		targets = append(targets, t)
-	}
-
-	return agents.Install(targets)
 }

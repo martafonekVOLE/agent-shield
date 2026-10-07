@@ -43,7 +43,11 @@ func printUsage() {
   agent-shield run [--profile X] [--] <command> [args...]
   agent-shield log
   agent-shield install --claude|--codex [--claude --codex ...]
-  agent-shield check <host>
+  agent-shield allow <domain>[,<domain>...]
+  agent-shield block <domain>[,<domain>...]
+  agent-shield unallow <domain>[,<domain>...]
+  agent-shield unblock <domain>[,<domain>...]
+  agent-shield rebuild
   agent-shield claude-hook
   agent-shield codex-hook
   agent-shield session-start`)

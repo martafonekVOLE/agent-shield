@@ -1,6 +1,7 @@
-package runner
+package agents
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -15,6 +16,8 @@ const (
 	agentShieldEnvValue = "1"
 )
 
+var ErrShieldDied = errors.New("agent-shield proxy/socket died, agent terminated")
+
 var proxyEnvNames = map[string]bool{
 	"HTTP_PROXY":  true,
 	"HTTPS_PROXY": true,
@@ -23,9 +26,9 @@ var proxyEnvNames = map[string]bool{
 	"FTP_PROXY":   true,
 }
 
-func Run(proxyAddr string, argv []string) error {
+func Run(proxyAddr, sockPath string, shieldDown <-chan struct{}, argv []string) error {
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Env = buildEnv(os.Environ(), proxyAddr)
+	cmd.Env = buildEnv(os.Environ(), proxyAddr, sockPath)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -44,6 +47,10 @@ func Run(proxyAddr string, argv []string) error {
 
 	for {
 		select {
+		case <-shieldDown:
+			_ = cmd.Process.Kill()
+			<-done
+			return ErrShieldDied
 		case sig := <-sigCh:
 			switch sig {
 			case syscall.SIGINT:
@@ -56,14 +63,14 @@ func Run(proxyAddr string, argv []string) error {
 	}
 }
 
-func buildEnv(base []string, proxyAddr string) []string {
-	env := make([]string, 0, len(base)+6)
+func buildEnv(base []string, proxyAddr, sockPath string) []string {
+	env := make([]string, 0, len(base)+7)
 	for _, kv := range base {
 		name, _, ok := strings.Cut(kv, "=")
 		if !ok {
 			continue
 		}
-		if proxyEnvNames[strings.ToUpper(name)] {
+		if proxyEnvNames[strings.ToUpper(name)] || name == EnvSocketPath {
 			continue
 		}
 		env = append(env, kv)
@@ -79,5 +86,8 @@ func buildEnv(base []string, proxyAddr string) []string {
 		"no_proxy="+noProxyValue,
 		agentShieldEnvVar+"="+agentShieldEnvValue,
 	)
+	if sockPath != "" {
+		env = append(env, EnvSocketPath+"="+sockPath)
+	}
 	return env
 }

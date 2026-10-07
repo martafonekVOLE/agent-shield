@@ -1,3 +1,5 @@
-CLAUDE.md
+TBD.md
 .idea/
 .idea/*
+/cmd/agent-shield/agent-shield
+.env

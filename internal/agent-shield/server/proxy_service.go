@@ -1,10 +1,9 @@
 package server
 
 import (
-	policy2 "agent-shield/internal/agent-shield/resolver"
+	policy "agent-shield/internal/agent-shield/policy"
 	"context"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -12,7 +11,6 @@ import (
 )
 
 const (
-	listenAddr               = "127.0.0.1:0"
 	dialTimeout              = 10 * time.Second
 	connectEstablishedStatus = "HTTP/1.1 200 Connection Established\r\n\r\n"
 	agentShieldErrorPrefix   = "agent-shield: "
@@ -24,60 +22,14 @@ const (
 	sourceError = "error"
 )
 
-type Server struct {
-	listener net.Listener
-	server   *http.Server
-	log      *slog.Logger
-	decider  *policy2.Decider
-}
-
-func New(log *slog.Logger, decider *policy2.Decider) *Server {
-	return &Server{
-		log:     log,
-		decider: decider,
-	}
-}
-
-func (s *Server) Start() (string, error) {
-	ln, err := net.Listen("tcp", listenAddr)
-	if err != nil {
-		return "", err
-	}
-	s.listener = ln
-	s.server = &http.Server{
-		Handler: s,
-	}
-	go s.server.Serve(ln)
-
-	return ln.Addr().String(), nil
-}
-
-func (s *Server) Close() error {
-	if s.server != nil {
-		_ = s.server.Close()
-	}
-	if s.listener != nil {
-		return s.listener.Close()
-	}
-	return nil
-}
-
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodConnect {
-		s.handleConnect(w, r)
-		return
-	}
-	s.handleForward(w, r)
-}
-
-func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleConnection(w http.ResponseWriter, r *http.Request) {
 	host, port, err := net.SplitHostPort(r.Host)
 	if err != nil {
 		host = r.Host
 	}
 
-	decision := s.decider.Decide(policy2.Target{Host: host, Port: port})
-	if decision.Action == policy2.Block {
+	decision := s.decider.Decide(policy.Target{Host: host, Port: port})
+	if decision.Action == policy.Block {
 		s.logEntry(host, actionBlock, decision.Reason, decision.Source)
 		http.Error(w, decision.Message(), http.StatusForbidden)
 		return
@@ -121,11 +73,11 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	<-done
 }
 
-func (s *Server) handleForward(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleForwarding(w http.ResponseWriter, r *http.Request) {
 	host := r.URL.Hostname()
 
-	decision := s.decider.Decide(policy2.Target{Host: host, URL: r.URL.String()})
-	if decision.Action == policy2.Block {
+	decision := s.decider.Decide(policy.Target{Host: host, URL: r.URL.String(), PlainHTTP: true})
+	if decision.Action == policy.Block {
 		s.logEntry(host, actionBlock, decision.Reason, decision.Source)
 		http.Error(w, decision.Message(), http.StatusForbidden)
 		return
